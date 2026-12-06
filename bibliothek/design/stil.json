@@ -1,0 +1,8 @@
+{
+  "_hinweis": "Gilt fuer alle Jobs ohne eigenes design/stil.json. Farben gemessen am Vorbild (referenzen/duncan-claude-edit/palette.txt).",
+  "akzent": "#CF3310",
+  "papier": "#FAFAF8",
+  "tinte": "#111111",
+  "dunkel": "#0B0B0B",
+  "hell": "#FFFFFF"
+}

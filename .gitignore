@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+# fremde Lizenzen - `sm.py einrichten --holen` laedt sie nach
+scripts/vorlagen/gsap.min.js
+scripts/vorlagen/schriften/
+# fremdes Material, waechst lokal
+bibliothek/quellen/*
+!bibliothek/quellen/README.md
+bibliothek/design/referenzen/*
+!bibliothek/design/referenzen/README.md
