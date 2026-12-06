@@ -14,6 +14,7 @@ Abgang. Claude sieht JEDEN Bogen an und traegt das Urteil in pruefung/urteil.md 
 dabei auch die eigene Checkliste aus regeln/5-pruefung.md.
 """
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -95,6 +96,12 @@ def gesicht_zu(t, boxen):
         return None
     if b["t"] == a["t"]:
         return a
+    # Zwei weit auseinanderliegende Boxen sind zwei Gesichter (oder ein Fehlgriff), kein
+    # wanderndes: dazwischen nicht interpolieren, sonst fegt ein Phantomgesicht durchs Bild.
+    abstand = math.hypot((a["x"] + a["b"] / 2) - (b["x"] + b["b"] / 2),
+                         ((a["y"] + a["h"] / 2) - (b["y"] + b["h"] / 2)) * 16 / 9)
+    if abstand > max(a["b"], b["b"]):
+        return a if t - a["t"] <= b["t"] - t else b
     f = (t - a["t"]) / (b["t"] - a["t"])
     return {k: a[k] + f * (b[k] - a[k]) for k in ("x", "y", "b", "h")}
 
@@ -190,7 +197,14 @@ def zeitleiste_pruefen(job, bm, worte, za, boxen, W, H):
         for g in p["g"]:
             if g["op"] < 0.5 or not g["r"] or flaeche <= 0:
                 continue
-            anteil = ueberlappung(frect, g["r"]) / flaeche
+            # bedeckter Anteil des Gesichts durch die sichtbaren Teile der Grafik (nicht durch
+            # ihr umschliessendes Rechteck): Raster 16x16 ueber der Gesichtsbox
+            teile = g.get("rs", [g["r"]])
+            n = 16
+            bedeckt = sum(1 for i in range(n) for j in range(n)
+                          if any(r[0] <= frect[0] + (i + .5) * frect[2] / n <= r[0] + r[2] and
+                                 r[1] <= frect[1] + (j + .5) * frect[3] / n <= r[1] + r[3] for r in teile))
+            anteil = bedeckt / (n * n)
             if anteil > 0.08:
                 treffer.setdefault(g["id"], []).append((p["t"], anteil))
     for gid, liste in treffer.items():

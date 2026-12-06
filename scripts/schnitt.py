@@ -26,13 +26,19 @@ Lehrgeld, das hier eingebaut ist (siehe regeln/2-schnitt.md):
 import difflib
 import re
 import subprocess
+from pathlib import Path
 
 from gemeinsam import (bildraster, fehler, json_lesen, json_schreiben, lauf,
                        medien_info, zeit_text)
 from transkript import norm
 
-FUELLER = {"äh", "ähm", "ähh", "öh", "öhm", "hm", "hmm", "mhm", "ah", "eh", "ehm",
-           "uh", "um", "uhm", "er", "erm", "mm"}
+# Zoegerlaute JE SPRACHE: englisch "er", "um", "eh" sind im Deutschen echte Woerter
+# ("Er kommt gleich, er wartet ..." flog sonst raus; "um zu" ebenso).
+FUELLER_JE_SPRACHE = {
+    "de": {"äh", "ähm", "ähh", "öh", "öhm", "hm", "hmm", "mhm", "ehm", "mm"},
+    "en": {"uh", "um", "uhm", "er", "erm", "hm", "hmm", "mhm", "mm", "ah", "eh"},
+}
+FUELLER = FUELLER_JE_SPRACHE["de"] | FUELLER_JE_SPRACHE["en"]   # wird je Job gesetzt
 REGIE = {"okay", "ok", "nochmal", "noch", "mal", "nochmals", "sorry", "again", "cut",
          "moment", "warte", "wait", "vorne", "vorn", "von"}
 VERSTAERKER = {"sehr", "very", "really", "ganz", "viel", "much", "no", "nein", "ja",
@@ -236,7 +242,18 @@ def auswaehlen(worte):
             w["weg"] = "fueller"
         elif n in FUELLER:
             w["weg"] = "fueller"
-        elif re.search(r"[-–—]$", roh) and len(n) <= 12:
+    # Abgebrochenes Wort = kurzes Wortstueck ("wür–") oder Anfang des naechsten Worts
+    # ("un, un, äh, unterschiedlicher"). Ein GANZES Wort mit Strich ("würden-", "von-")
+    # ist eine Unterbrechung durch den anderen Sprecher und bleibt.
+    for i, w in enumerate(worte):
+        if w["weg"]:
+            continue
+        n = w["n"]
+        # gleiche Wiederholungen ueberspringen: "un, un, äh, unterschiedlicher"
+        naechstes = next((x["n"] for x in worte[i + 1:] if not x["weg"] and x["n"] and x["n"] != n), "")
+        stueck = bool(re.search(r"[-–—]$", w["w"].strip())) and len(n) <= 3
+        anfang = len(n) <= 4 and naechstes.startswith(n) and len(naechstes) > len(n) + 2
+        if stueck or anfang:
             w["weg"] = "abbruch"
 
     gruppen = anlaeufe(worte)
@@ -500,6 +517,50 @@ def ton_montieren(roh_ton, abschn, ziel_wav):
     return gesamt / SR
 
 
+def ton_ersetzen(wav, abschn, ersetzungen):
+    """eingriffe.json "ersetzen": [{"von": 12.40, "bis": 12.90, "datei": "piep.mp3",
+    "pegel_db": -3}] - Rohzeiten. Der Originalton wird dort ausgeblendet (10 ms Rampen)
+    und das Geraeusch hineingelegt, z. B. ein Schimpfwort fuer die Schule."""
+    import numpy as np
+    import wave
+    if not ersetzungen:
+        return
+    with wave.open(str(wav), "rb") as f:
+        kan = f.getnchannels()
+        x = np.frombuffer(f.readframes(f.getnframes()), dtype="<i2").astype(np.float32).reshape(-1, kan) / 32767.0
+    x = x.copy()
+    rampe = int(0.01 * SR)
+    for e in ersetzungen:
+        pos = 0.0
+        for a in abschn:                        # Rohzeit -> Schnittzeit
+            if a["von"] <= e["von"] < a["bis"]:
+                t0 = pos + e["von"] - a["von"]
+                t1 = pos + min(e["bis"], a["bis"]) - a["von"]
+                break
+            pos += a["bis"] - a["von"]
+        else:
+            print(f"  ersetzen {e['von']}-{e['bis']}: liegt nicht im Schnitt, uebersprungen")
+            continue
+        s0, s1 = int(t0 * SR), min(len(x), int(t1 * SR))
+        huelle = np.zeros(s1 - s0, dtype=np.float32)
+        r = min(rampe, (s1 - s0) // 2)
+        if r:
+            huelle[:r] = np.linspace(1, 0, r)
+            huelle[-r:] = np.linspace(0, 1, r)
+        x[s0:s1] *= huelle[:, None]
+        g = ton_laden(Path(e["datei"]).expanduser(), SR, kan)
+        g = g.reshape(-1, kan) if g.ndim == 1 else g
+        laenge = int(float(e.get("laenge", t1 - t0 + 0.12)) * SR)
+        g = g[:laenge] * (10 ** (float(e.get("pegel_db", 0)) / 20))
+        ende = min(len(x), s0 + len(g))
+        aus = int(0.05 * SR)
+        if ende - s0 > aus:
+            g[ende - s0 - aus:ende - s0] *= np.linspace(1, 0, aus)[:, None]
+        x[s0:ende] += g[:ende - s0]
+        print(f"  ersetzt: {zeit_text(e['von'])} durch {Path(e['datei']).name}")
+    wav_schreiben(wav, x)
+
+
 def wav_schreiben(pfad, x):
     import numpy as np
     import wave
@@ -631,6 +692,12 @@ def schneiden(job, trocken=False):
     if not info["ton"]:
         fehler("Rohmaterial ohne Tonspur - Rohschnitt nach Sprache geht nicht")
 
+    # Pausen je Job einstellbar (job.json "stille_max"/"stille_rest"): in einem gespielten
+    # Sketch tragen Pausen das Timing der Pointen - dort sanfter kuerzen.
+    global STILLE_MAX, STILLE_REST, FUELLER
+    FUELLER = FUELLER_JE_SPRACHE.get(job.cfg.get("sprache", "de"), FUELLER)
+    STILLE_MAX = float(job.cfg.get("stille_max", 0.60))
+    STILLE_REST = float(job.cfg.get("stille_rest", 0.22))
     print("  messe Ruhepegel und Stillen ...")
     mono = ton_laden(roh, 16000, 1)
     schwelle, ruhe, sprache = stilleschwelle(mono, 16000)
@@ -688,6 +755,7 @@ def schneiden(job, trocken=False):
         stereo = ton_laden(roh, SR, 2)
         wav = job.p("schnitt", "ton.wav")
         ton_montieren(stereo, abschn, wav)
+        ton_ersetzen(wav, abschn, eingriffe.get("ersetzen", []))
         groesse = zielgroesse(info, job)
         print(f"  montiere Bild{f' und skaliere auf {groesse[0]}x{groesse[1]}' if groesse else ''} ...")
         ziel = job.p("schnitt", "schnitt.mp4")

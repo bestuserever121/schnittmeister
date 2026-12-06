@@ -112,3 +112,34 @@ def transkribieren(job, neu=False, gpu=None):
     for w in halluzination(worte):
         print(f"  ACHTUNG Halluzinationsverdacht: {w}")
     return worte
+
+
+def importieren(job, datei):
+    """Vorhandene Abschrift uebernehmen statt neu zu transkribieren - z. B. eine
+    ElevenLabs-Scribe-Abschrift desselben Tons (bei Kinderstimmen und Durcheinander
+    deutlich besser als whisper). Format: Scribe-JSON ({"words": [{"text","start","end",
+    "type"}]}) oder eine Liste [{"w","von","bis"}]. Pruefen, dass es derselbe Ton ist!"""
+    from gemeinsam import json_lesen as lesen
+    roh = lesen(datei)
+    if isinstance(roh, dict) and "words" in roh:
+        worte = [{"w": x["text"].strip(), "von": round(float(x["start"]), 3), "bis": round(float(x["end"]), 3)}
+                 for x in roh["words"] if x.get("type") == "word" and x.get("text", "").strip()]
+        motor = "ElevenLabs Scribe (importiert)"
+        sprache = (roh.get("language_code") or job.cfg.get("sprache") or "de")[:2]
+    elif isinstance(roh, list):
+        worte = [{"w": x["w"], "von": float(x["von"]), "bis": float(x["bis"])} for x in roh]
+        motor, sprache = "importiert", job.cfg.get("sprache", "de")
+    else:
+        fehler("unbekanntes Abschrift-Format")
+    dauer = medien_info(job.roh)["dauer"]
+    if worte and worte[-1]["bis"] > dauer + 1.0:
+        fehler(f"Abschrift reicht bis {worte[-1]['bis']:.1f} s, das Rohmaterial ist {dauer:.1f} s - anderer Ton?")
+    ziel = job.p("transkript", "worte.json")
+    json_schreiben(ziel, {"quelle": job.roh.name, "sprache": sprache, "motor": motor,
+                          "importiert_aus": str(datei), "worte": worte})
+    if job.cfg.get("sprache") in (None, "auto"):
+        job.cfg["sprache"] = sprache
+        job.speichern()
+    print(f"  {len(worte)} Woerter aus {Path(datei).name} uebernommen ({motor}) -> transkript/worte.json")
+    for w in halluzination(worte):
+        print(f"  ACHTUNG: {w}")

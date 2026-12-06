@@ -27,7 +27,7 @@ from transkript import norm
 
 MODI = {"vollbild", "karte", "blase", "grafik", "zoom"}
 HINTERGRUENDE = {"papier", "akzent", "dunkel"}
-ARTEN = {"titel", "zahl", "liste", "schritt", "prompt", "karte", "eigen"}
+ARTEN = {"titel", "zahl", "liste", "schritt", "prompt", "karte", "eigen", "einspieler"}
 MAX_ZEICHEN = {"titel": 48, "karte": 110, "prompt": 240, "schritt": 40}
 ABSCHNITT_MAX = 45.0
 MIN_BEAT = 1.2
@@ -138,8 +138,17 @@ def pruefen(job, still=False):
 
     letzter_wechsel, letzter_modus = 0.0, None
     grafikzeit = 0.0
+    F_streng = F
     for b in beats:
         bid, dauer = b["id"], b["bis"] - b["von"]
+        # Bewusste Ausnahme mit Begruendung: "ausnahme": {"3-06": "Grund"} macht aus dem
+        # Fehler dieser Regel fuer diesen Beat eine Warnung - der Grund steht dabei.
+        ausn = b.get("ausnahme") or {}
+        def F(rid, t, _a=ausn):  # noqa: E306
+            if rid in _a:
+                W(rid, f"{t}  [bewusste Ausnahme: {_a[rid]}]")
+            else:
+                F_streng(rid, t)
         if not (b.get("idee") or "").strip():
             F("3-02", f"{bid}: keine Idee eingetragen - jeder Beat traegt genau eine Idee")
         if dauer < MIN_BEAT - 1e-6:
@@ -199,6 +208,10 @@ def pruefen(job, still=False):
                     F("3-07", f"{bid}: Listenanker „{ak}“ wird in diesem Beat nicht gesagt")
         if art == "zahl" and not isinstance(g.get("wert"), (int, float)):
             F("3-03", f"{bid}: zahl braucht einen numerischen wert")
+        if art == "einspieler":
+            datei = job.p("hf", g.get("datei", f"assets/einspieler_{bid}.mp4"))
+            if not datei.exists():
+                W("3-03", f"{bid}: Einspieler noch nicht da ({datei.relative_to(job.o)}) - Job 4")
         if art == "eigen":
             datei = job.p("hf", g.get("datei", f"grafiken/{bid}.html"))
             if not datei.exists():

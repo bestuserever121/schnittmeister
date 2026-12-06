@@ -28,6 +28,7 @@ Ende unveraendert aus `schnitt.mp4`.
 | `prompt` | `kopf` (Std. "so *probier* das"), `text` | Karte, Text wird getippt |
 | `karte` | `text`, `unter` | Textkarte |
 | `eigen` | `datei` (Std. `grafiken/<beat>.html`) | frei programmiert, siehe unten |
+| `einspieler` | `datei` (Std. `assets/einspieler_<beat>.mp4`) | fertiges Video als Grafik, siehe unten |
 
 ## Vertrag fuer `eigen` (Subagenten)
 
@@ -49,7 +50,17 @@ SM.eigen["b07"] = function (tl, el, t0, t1, S) {
 ```
 
 Der Bauer setzt die Datei in die Grafik-Wurzel (Groesse = Platz des Modus oder `lage`)
-und blendet am Ende selbst aus. Die Grafik sieht man im Storyboard (`sm.py storyboard
+und blendet am Ende selbst aus.
+
+**An Gesprochenes haengen:** `SM.zeit("Schulsystem", 160)` gibt die LOKALE Zeit des ersten
+"Schulsystem" ab Sekunde 160 (globale Schnittzeit) zurueck, oder `null`. Damit stimmt die
+Grafik im Gesamtvideo und in jedem Abschnitt. `S.offset` ist der Beginn der Komposition.
+Schriften: Poppins, Instrument Serif (kursiv), JetBrains Mono, Caveat (Handschrift, z. B.
+Kreide-Notizen auf einer Tafel - Kreideoptik per SVG-Filter feTurbulence/feDisplacementMap).
+
+**Einspieler:** `{"art": "einspieler", "datei": "assets/vox_b27.mp4"}` legt ein fertig
+gerendertes, stummes Video (z. B. eine vox-Collage, genau so lang wie der Beat, Buehnengroesse)
+unter die Kamera. Mit Modus `blase` bleibt der Sprecher als Blase sichtbar. Die Grafik sieht man im Storyboard (`sm.py storyboard
 <job> --nur <beat>`).
 
 ## Regeln
@@ -132,3 +143,11 @@ und blendet am Ende selbst aus. Die Grafik sieht man im Storyboard (`sm.py story
   Abschnitt muss **exakt** N Bilder haben und das Ganze exakt so viele wie der Schnitt,
   ohne Toleranz. Eine auf drei Stellen gerundete Dauer gab ein Bild zu viel je Abschnitt,
   und ab der ersten Naht lief das Bild dem Ton davon ([5-06] fand es).
+- [4-25] Ausschnitt (Karte, Blase, Zoom) und Grafiklage richten sich je Beat nach dem Gesicht
+  in DIESEM Beat (Median der Boxen in seiner Zeit), nicht nach dem Median ueber das ganze Video.
+  Bei wechselnden Einstellungen und Personen lag der Gesamtmedian sonst daneben.
+- [4-26] Clip-Zeiten: Beginn auf drei Stellen, Dauer **ab**gerundet mit 1 ms Luft. Einzeln
+  gerundet endete ein Clip 1 ms nach dem Start des naechsten (lint-Fehler). Jedes Ausblenden
+  auf 0 bekommt direkt danach ein `tl.set(opacity:0)` als harten Endpunkt.
+- [4-27] Leerzeichen am Rand eines Flex-Kinds verschwinden ("Note " + "1" wurde "Note1").
+  Feste Abstaende in Grafiken als `&nbsp;` oder per Abstand (margin), nie als Randleerzeichen.

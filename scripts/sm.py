@@ -8,6 +8,8 @@
   Job 1 Skript    sm.py ausreisser <kanal-url> [...]   Videos, die ihren Kanal schlagen + Hooks holen
   Job 2 Schnitt   sm.py schnitt <job> [--trocken]       transkribieren, Takes waehlen, schneiden
                   sm.py hoeren <job> <sek> [--dauer 4]  Stelle im Rohmaterial woertlich nachhoeren
+                  sm.py abschrift <job> <scribe.json>   vorhandene Abschrift desselben Tons uebernehmen
+                  sm.py untertitel <job> <liste.json>   gepruefte Untertitel (Text) statt der Abschrift
   Job 3 Design    sm.py referenz <url|datei> [--name x] Standbilder einer Vorlage fuer den Leitfaden
                   sm.py beatmap <job> entwurf|pruefen   die Karte: jede Idee und was dabei zu sehen ist
                   sm.py beatmap <job> anpassen          nach neuem Schnitt an die neue Zeitachse anlegen
@@ -42,6 +44,8 @@ HOLEN = {
         "https://github.com/google/fonts/raw/main/ofl/instrumentserif/InstrumentSerif-Italic.ttf",
     "schriften/JetBrainsMono-Variable.ttf":
         "https://github.com/google/fonts/raw/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
+    "schriften/Caveat-Variable.ttf":       # Handschrift fuer Notizen (Tafel, Randnotizen)
+        "https://github.com/google/fonts/raw/main/ofl/caveat/Caveat%5Bwght%5D.ttf",
 }
 
 
@@ -174,6 +178,21 @@ def cmd_schnitt(a):
     schneiden(job, trocken=a.trocken)
 
 
+def cmd_abschrift(a):
+    from transkript import importieren
+    importieren(job_finden(a.job), Path(a.datei).expanduser())
+
+
+def cmd_untertitel(a):
+    """Gepruefte Untertitel uebernehmen: [{"von", "bis", "text"}] in Rohzeiten."""
+    job = job_finden(a.job)
+    cues = json_lesen(Path(a.datei).expanduser())
+    if not isinstance(cues, list) or not all({"von", "bis", "text"} <= set(c) for c in cues):
+        fehler('Format: [{"von": 1.0, "bis": 2.5, "text": "..."}] (Zeiten im Rohmaterial)')
+    json_schreiben(job.p("transkript", "untertitel_geprueft.json"), cues)
+    print(f"  {len(cues)} gepruefte Untertitelzeilen uebernommen - Text daraus, Zeiten aus der Abschrift")
+
+
 def cmd_hoeren(a):
     """Eine Stelle im Rohmaterial einzeln nachhoeren - woertlich, mit Stotterern."""
     import tempfile
@@ -280,6 +299,10 @@ def main():
     g.add_argument("--gpu", dest="gpu", action="store_true", default=None)
     g.add_argument("--cpu", dest="gpu", action="store_false")
     s.set_defaults(f=cmd_schnitt)
+    s = sub.add_parser("abschrift"); s.add_argument("job"); s.add_argument("datei")
+    s.set_defaults(f=cmd_abschrift)
+    s = sub.add_parser("untertitel"); s.add_argument("job"); s.add_argument("datei")
+    s.set_defaults(f=cmd_untertitel)
     s = sub.add_parser("hoeren"); s.add_argument("job"); s.add_argument("sek")
     s.add_argument("--dauer", type=float, default=4.0); s.set_defaults(f=cmd_hoeren)
 

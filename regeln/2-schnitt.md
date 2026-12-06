@@ -11,7 +11,9 @@ nachvollziehbar.
   denselben Woertern beginnt.
 - [2-02] Alles Entfernte steht mit Zeit, Text und Grund in `schnitt/schnittbericht.md`.
   Den Bericht vor Job 3 vollstaendig lesen.
-- [2-03] Automatisch fallen als Fueller nur reine Zoegerlaute (äh, ähm, uh, um, hm).
+- [2-03] Automatisch fallen als Fueller nur reine Zoegerlaute, **je Sprache**: deutsch
+  äh, ähm, öh, hm, mhm; englisch uh, um, er, erm. Englisches "er", "um", "eh" sind im
+  Deutschen echte Woerter ("Er kommt gleich, er wartet …" flog sonst raus).
   "also", "genau", "halt", "like" bleiben: Am Satzanfang tragen sie den Satz.
 - [2-20] **Fuellsaetze** (ganze Saetze ohne neue Information, die nur Zustimmung holen:
   "you know what I mean", "trust me", "du kennst das sicher", "ihr wisst, was ich meine")
@@ -78,3 +80,10 @@ nachvollziehbar.
   letzten behaltenen Wort (bis 0,35 s Suchweite), nicht an einer Pegelschwelle. whisper
   stempelte "Most" 0,22 s zu spaet, die Schwelle griff im Redefluss nicht, und der
   Wortanfang fehlte. Reicht das nicht, erweitert `eingriffe.json` `behalten` den Schnitt.
+- [2-22] Abgebrochenes Wort heisst: kurzes Wortstueck mit Strich ("wür–", hoechstens 3 Zeichen)
+  oder der Anfang des naechsten Worts ("ver, ver, äh, verschiedene"). Ein ganzes Wort mit
+  Strich ("würden-", "von-") ist eine Unterbrechung durch den anderen Sprecher und bleibt.
+- [2-23] Gespielte Szenen (Sketch, Dialog): Pausen tragen dort das Timing, also in `job.json`
+  `"stille_max": 1.0, "stille_rest": 0.4` statt 0,6/0,22. Absichtliche Wiederholungen
+  (ein Satz als Running Gag ×2, Hin und Her zweier Sprecher) schuetzt `behalten`,
+  sonst haelt die Take-Erkennung sie fuer fruehere Takes.

@@ -49,3 +49,26 @@ aussieht. Erst Vorlagen vermessen, dann die Beatmap, dann (Job 4) bauen.
   (Wort fuer Wort zum Gesprochenen) fuer Kernsaetze.
 - [3-17] Text im Bild mit echten Umlauten und ß (Prüfung, für, Größe), nie ae/oe/ue/ss
   als Ersatz. Die Beatmap-Pruefung warnt bei deutschen Jobs vor verdaechtigen Woertern.
+- [3-18] Bewusste Ausnahme von einer Plan-Regel nur mit Begruendung im Beat:
+  `"ausnahme": {"3-06": "Name aus zwei Woertern, Szenenwechsel nach 1,7 s"}`. Die Pruefung
+  meldet dann eine Warnung mit dem Grund statt eines Fehlers; im Urteil (Job 5) steht derselbe Grund.
+- [3-19] Wird an einer Tafel, einem Whiteboard oder einem Plakat erklaert, entstehen die
+  Notizen AUF dieser Flaeche: Stichworte in Kreide-/Marker-Handschrift (Caveat), Unterstriche,
+  Kreise, Pfeile, Haken, die sich zeichnen, wenn das Wort gesagt wird. Die Flaeche aus
+  Einzelbildern ausmessen und als `lage` eintragen. Karten auf einer Farbflaeche sind dort
+  die schwaechere Wahl - die Tafel ist schon im Bild. (Notiz N-001, Schul-Sketch)
+- [3-20] "Tuff" heisst: jede Szene bekommt EINE echte Bewegung, die zeigt, was gesagt wird -
+  ein Balken, der bei "gar nichts geschafft" auf 0 % faellt; ein Weg zum Tisch, der im X
+  endet; ein Stoppschild bei "Stopp"; ein Notenstempel bei "Eins". Knackige Eases mit leichtem
+  Ueberschwingen, gezeichnete Linien. Nicht mehr Effekte, sondern gezieltere. Fuer einen
+  Vergleich darf ein kurzer Collage-Einspieler (vox-explainer, `einspieler`) stehen - sparsam,
+  hoechstens einer je Video.
+- [3-21] Eine Notiz, die sich Wort fuer Wort aufbaut, muss nach ihrem letzten Wort noch
+  stehen: ab dem ersten sichtbaren Teil gerechnet mindestens die Lesezeit des ganzen Texts
+  (0,6 s + 14 Zeichen/s). Reicht der Beat nicht, die Beat-Grenze in die naechste
+  Sprechpause legen (Nahtstelle zwischen zwei Woertern, bildgenau), nicht die Schrift
+  frueher zeigen, als sie gesagt wird. (Schul-Sketch: eine Definition stand nur
+  0,3 s komplett.)
+- [3-22] In einer Reihe gleichartiger Karten (Namenskarten, Schritte) steht die Beschriftung
+  ("IN DIESEM FILM") nur auf der ersten; danach `"label": ""`. Jede wiederholte Beschriftung
+  kostet ~1 s Lesezeit, die in kurzen Beats fehlt.

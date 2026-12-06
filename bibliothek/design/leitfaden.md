@@ -50,3 +50,10 @@ Steht in `stil.json` und gilt fuer alle Jobs, solange der Job kein eigenes
 - Fuer jeden Satz eine Grafik. Das Vorbild hat das nach Zuschauer-Kommentaren abgeschafft.
 - Mehrere Schriften, Farben und Uebergangsarten durcheinander.
 - Ein Schild mit dem Wort statt der Sache (siehe regeln/3-design.md [3-09]).
+
+## Schulvideos und Sketche (aus einem Schul-Sketch)
+
+- Namen beim Vorstellen als weisse Karte mit Rolle (Art `schritt`, Label "IN DIESEM FILM").
+- Erklaerteile an der Tafel: Kreide-Notizen auf der echten Tafel statt Farbflaechen ([3-19]).
+- Je Gag/Szene ein gezielter Bewegungsakzent ([3-20]); Zoom auf die Pointe.
+- Kein Titel, der nur wiederholt, was die Untertitel schon zeigen.

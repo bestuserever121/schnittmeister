@@ -33,6 +33,16 @@ erst maschinell, dann wie ein Mensch.
   Die Boegen zeigen auch den Auftritt verankerter Grafiken mitten im Beat.
 - [5-12] Die Maschine sieht keine grauen oder eingefrorenen Bilder an Schnittkanten,
   keine unruhigen Uebergaenge und keine Geste. Darum gibt es die Boegen.
+- [5-14] Fehler 4 (Gesicht) misst die sichtbaren Teile einer Grafik: Text, SVG-Formen und
+  Flaechen mit Hintergrund, beschnitten durch clip-path/overflow der Vorfahren; ungezeichnete
+  Striche (dashoffset >= Strichlaenge) zaehlen nicht. Nie das Rechteck der `lage` - ein
+  Kreide-SVG ueber die halbe Tafel "deckt" sonst jedes Gesicht. Zwischen zwei weit
+  auseinanderliegenden Gesichtsboxen wird nicht interpoliert (zwei Personen, kein
+  wanderndes Gesicht; sonst fegt ein Phantom durchs Bild).
+- [5-15] Die Gesichtserkennung (Haar, alle 0,5 s) uebersieht Profile, verdeckte und schnell
+  bewegte Gesichter. Bei Grafiken neben Personen, die sich bewegen (vor der Tafel, Tanz),
+  zusaetzlich je Beat das Bild an Anfang, Mitte und Ende des sichtbaren Laufs ansehen.
+  (Schul-Sketch: eine Person lief vor die Kreide-Notiz, der Pruefer sah nichts.)
 
 ## Wie ein Mensch
 

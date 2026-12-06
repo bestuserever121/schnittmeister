@@ -13,6 +13,8 @@ kann. Der Ton kommt am Ende unveraendert aus schnitt.mp4 (Lippen bleiben synchro
 skala 0.5 = Entwurf in halber Groesse (4x weniger Bildpunkte, Renders viel schneller).
 """
 import html
+import json
+import math
 import os
 import re
 import shutil
@@ -257,9 +259,9 @@ def grafik_bauen(job, b, t0, t1, ort, face_px, untertitel, worte, offset, skript
         wert = g.get("wert", 0)
         dez = 1 if isinstance(wert, float) and not float(wert).is_integer() else 0
         inner = (f'<div class="zahl" style="font-size:{int(gross * 1.9)}px">'
-                 f'<span class="vor">{html.escape(str(g.get("vor", "")))}</span>'
+                 f'<span class="vor">{html.escape(str(g.get("vor", ""))).replace(" ", "&nbsp;")}</span>'
                  f'<span class="z" id="{gid}-z">0</span>'
-                 f'<span class="nach">{html.escape(str(g.get("nach", "")))}</span></div>'
+                 f'<span class="nach">{html.escape(str(g.get("nach", ""))).replace(" ", "&nbsp;")}</span></div>'
                  f'<div class="lab" style="font-size:{int(gross * 0.72)}px">{akzent_html(g.get("text", ""))}</div>')
         tw.append(f'tl.fromTo("{sel} .zahl", {{opacity:0, y:40}}, {{opacity:1, y:0, duration:0.45, '
                   f'ease:"power3.out"}}, {auftritt:.3f});')
@@ -298,9 +300,11 @@ def grafik_bauen(job, b, t0, t1, ort, face_px, untertitel, worte, offset, skript
     elif art == "schritt":
         nr, von = g.get("nr", 1), g.get("von_gesamt", g.get("gesamt", 6))
         label = g.get("label", f"SCHRITT {int(nr):02d} VON {int(von):02d}")
-        inner = (f'<div class="tafel"><div class="mono label">{html.escape(label)}</div>'
+        # "label": "" laesst die Beschriftung weg (z. B. ab der zweiten Namenskarte einer Reihe)
+        inner = (f'<div class="tafel">' + (f'<div class="mono label">{html.escape(label)}</div>' if label else '') +
                  f'<div class="titel" style="font-size:{int(gross * 0.95)}px">{akzent_html(g.get("titel", ""))}</div>'
-                 + (f'<div class="text">{html.escape(g["text"])}</div>' if g.get("text") else "") + '</div>')
+                 + (f'<div class="text" style="font-size:{int(gross * 0.45)}px">{html.escape(g["text"])}</div>'
+                    if g.get("text") else "") + '</div>')
         tw.append(f'tl.fromTo("{sel} .tafel", {{opacity:0, x:-60, rotation:-2}}, {{opacity:1, x:0, rotation:0, '
                   f'duration:0.6, ease:"power3.out"}}, {auftritt:.3f});')
         tw.append(f'tl.fromTo("{sel} .titel .w", {{opacity:0, y:24}}, {{opacity:1, y:0, duration:0.4, '
@@ -327,10 +331,32 @@ def grafik_bauen(job, b, t0, t1, ort, face_px, untertitel, worte, offset, skript
             tw.append(f'tl.fromTo("{sel} .cursor", {{opacity:1}}, {{opacity:0.15, duration:0.25, repeat:{blinks}, yoyo:true, '
                       f'ease:"steps(1)"}}, {auftritt + 0.6:.3f});')
     elif art == "karte":
-        inner = (f'<div class="tafel"><div class="text" style="font-size:{int(gross * 0.6)}px">{akzent_html(g.get("text", ""))}</div>'
+        k_gross = int(gross * (0.8 if modus in ("blase", "grafik") else 0.6))
+        inner = (f'<div class="tafel"><div class="text" style="font-size:{k_gross}px">{akzent_html(g.get("text", ""))}</div>'
                  + (f'<div class="mono unter">{html.escape(g["unter"])}</div>' if g.get("unter") else "") + '</div>')
         tw.append(f'tl.fromTo("{sel} .tafel", {{opacity:0, y:50}}, {{opacity:1, y:0, duration:0.55, ease:"power3.out", '
                   f'}}, {auftritt:.3f});')
+    elif art == "einspieler" and not job.p("hf", g.get("datei", f"assets/einspieler_{b['id']}.mp4")).exists():
+        # Platzhalter, solange das Video fehlt - sonst meldet lint missing_local_asset und
+        # blockiert Bau und Storyboard fuer alle (parallel bauende Subagenten).
+        inner = (f'<div class="tafel"><div class="mono label">EINSPIELER FEHLT</div>'
+                 f'<div class="titel" style="font-size:44px">{b["id"]}: {html.escape(b.get("idee", ""))}</div></div>')
+        tw.append(f'tl.fromTo("{sel} .tafel", {{opacity:0}}, {{opacity:1, duration:0.2}}, {auftritt:.3f});')
+    elif art == "einspieler":
+        # Fertig gerendertes Video als Grafik (z. B. eine vox-Collage). Das <video> liegt
+        # AUSSERHALB der Grafik-Wurzel (kein getimter Vorfahr, lint), in einer ungetimten
+        # Huelle unter der Kamera; hier nur das Ein- und Ausblenden der Huelle.
+        eid = f"e-{b['id']}"
+        quelle = g.get("datei", f"assets/einspieler_{b['id']}.mp4")
+        fps_e = json_lesen(job.p("schnitt", "worte.json"))["fps"]
+        skripte.append(f"/* einspieler {b['id']} */")
+        b["_einspieler"] = (f'<div class="ebene einspieler" id="{eid}w" style="opacity:0">'
+                            f'<video id="{eid}" src="{quelle}" muted playsinline data-start="{t0:.3f}" '
+                            f'data-duration="{t1 - t0:.3f}" data-media-start="{0.25 / fps_e:.6f}" '
+                            f'data-track-index="2" style="width:100%;height:100%;object-fit:cover"></video></div>')
+        tw.append(f'tl.fromTo("#{eid}w", {{opacity:0}}, {{opacity:1, duration:0.3}}, {t0:.3f});')
+        tw.append(f'tl.to("#{eid}w", {{opacity:0, duration:0.25}}, {ende:.3f});')
+        tw.append(f'tl.set("#{eid}w", {{opacity:0}}, {ende + 0.251:.3f});')
     elif art == "eigen" and not job.p("hf", g.get("datei", f"grafiken/{b['id']}.html")).exists():
         # Platzhalter statt Abbruch: mehrere Subagenten bauen parallel, jeder ruft
         # bauen auf, waehrend die Grafiken der anderen noch fehlen.
@@ -349,16 +375,78 @@ def grafik_bauen(job, b, t0, t1, ort, face_px, untertitel, worte, offset, skript
     # duerfen keinen Rest stehen lassen)
     tw.append(f'tl.to("{sel} .inh", {{opacity:0, y:-18, duration:{AUS - 0.04:.2f}, ease:"power2.in"}}, {ende:.3f});')
     tw.append(f'tl.set("{sel} .inh", {{opacity:0}}, {t1 - 0.001:.3f});')
-    markup = (f'<div class="clip g {art} {klasse} modus-{modus}" id="{gid}" data-start="{t0:.3f}" '
-              f'data-duration="{t1 - t0:.3f}" data-track-index="3" data-layout-allow-overflow '
+    # Beginn auf 3 Stellen, Dauer ABgerundet mit 1 ms Luft: einzeln gerundet endete ein Clip
+    # sonst 1 ms nach dem Start des naechsten (lint: overlapping_clips_same_track)
+    c0 = round(t0, 3)
+    cdauer = math.floor((t1 - c0) * 1000 - 1) / 1000
+    markup = (f'<div class="clip g {art} {klasse} modus-{modus}" id="{gid}" data-start="{c0:.3f}" '
+              f'data-duration="{cdauer:.3f}" data-track-index="3" data-layout-allow-overflow '
               f'style="{stil}"><div class="inh">{inner}</div></div>')
     return markup, tw
 
 
 # --- Untertitel ----------------------------------------------------------
 
+def geprueft_als_worte(job, worte):
+    """Gepruefte Untertitel (transkript/untertitel_geprueft.json, Rohzeiten) als Wortliste
+    auf der Schnitt-Zeitachse. Der TEXT kommt aus der geprueften Liste, die ZEITEN je Wort
+    aus der Abschrift (Abgleich der Woerter), Unpassendes wird anteilig dazwischen gelegt.
+    Was im Schnitt wegfaellt, faellt mit weg. Ohne Liste: None (dann gilt die Abschrift)."""
+    import difflib
+    from transkript import norm
+    cues = json_lesen(job.p("transkript", "untertitel_geprueft.json"))
+    if not cues:
+        return None
+    sl = json_lesen(job.p("schnitt", "schnittliste.json"))["abschnitte"]
+    raus = []
+    for c in cues:
+        stuecke, pos = [], 0.0
+        for a in sl:
+            v, b = max(c["von"], a["von"]), min(c["bis"], a["bis"])
+            if b > v:
+                stuecke.append((pos + v - a["von"], pos + b - a["von"]))
+            pos += a["bis"] - a["von"]
+        behalten = sum(b - v for v, b in stuecke)
+        if not stuecke or behalten < 0.5 * (c["bis"] - c["von"]):
+            continue
+        t0, t1 = stuecke[0][0], stuecke[-1][1]
+        tokens = c["text"].split()
+        kand = [w for w in worte if t0 - 0.15 <= w["von"] < t1 + 0.05]
+        zeit = [None] * len(tokens)
+        sm = difflib.SequenceMatcher(None, [norm(t) for t in tokens], [norm(w["w"]) for w in kand])
+        for blk in sm.get_matching_blocks():
+            for k in range(blk.size):
+                zeit[blk.a + k] = (kand[blk.b + k]["von"], kand[blk.b + k]["bis"])
+        i = 0
+        while i < len(tokens):              # Luecken anteilig nach Zeichenzahl fuellen
+            if zeit[i] is not None:
+                i += 1
+                continue
+            j = i
+            while j < len(tokens) and zeit[j] is None:
+                j += 1
+            links = zeit[i - 1][1] if i > 0 else t0
+            rechts = zeit[j][0] if j < len(tokens) else t1
+            rechts = max(rechts, links + 0.12 * (j - i))
+            laengen = [max(1, len(t)) for t in tokens[i:j]]
+            summe, lauf_t = sum(laengen), links
+            for k, l in zip(range(i, j), laengen):
+                d = (rechts - links) * l / summe
+                zeit[k] = (lauf_t, lauf_t + d)
+                lauf_t += d
+            i = j
+        for k, t in enumerate(tokens):
+            raus.append({"w": t, "von": round(zeit[k][0], 3), "bis": round(zeit[k][1], 3),
+                         "cue_ende": k == len(tokens) - 1})
+    return raus
+
+
 def untertitel_bauen(job, worte, w0, w1, beats=None):
-    """Wort-fuer-Wort-Untertitel: Gruppen bis 3 Woerter / 22 Zeichen, Bruch an Pausen."""
+    """Wort-fuer-Wort-Untertitel: Gruppen bis 3 Woerter / 22 Zeichen, Bruch an Pausen.
+    Mit gepruefter Liste kommt der Text aus ihr (siehe geprueft_als_worte)."""
+    geprueft = geprueft_als_worte(job, worte)
+    if geprueft is not None:
+        worte = geprueft
     gruppen, akt = [], []
     for i, w in enumerate(worte):
         if w["von"] < w0 - 0.01 or w["von"] >= w1:
@@ -366,7 +454,8 @@ def untertitel_bauen(job, worte, w0, w1, beats=None):
         if akt:
             laenge = sum(len(x["w"]) + 1 for x in akt) + len(w["w"])
             pause = w["von"] - akt[-1]["bis"]
-            if len(akt) >= 3 or laenge > 22 or pause > 0.3 or akt[-1]["w"].endswith((".", "?", "!", ",")):
+            if (len(akt) >= 3 or laenge > 22 or pause > 0.3 or akt[-1].get("cue_ende")
+                    or akt[-1]["w"].endswith((".", "?", "!", ",", "–"))):
                 gruppen.append(akt)
                 akt = []
         akt.append(w)
@@ -413,6 +502,7 @@ CSS = """
 @font-face { font-family:'Poppins'; src:url('assets/fonts/Poppins-Bold.ttf'); font-weight:700; }
 @font-face { font-family:'Instrument Serif'; src:url('assets/fonts/InstrumentSerif-Italic.ttf'); font-style:italic; }
 @font-face { font-family:'JetBrains Mono'; src:url('assets/fonts/JetBrainsMono-Variable.ttf'); font-weight:100 800; }
+@font-face { font-family:'Caveat'; src:url('assets/fonts/Caveat-Variable.ttf'); font-weight:400 700; }
 * { margin:0; padding:0; box-sizing:border-box; }
 html, body { width:__WS__px; height:__HS__px; overflow:hidden; background:__PAPIER__; }
 body { font-family:'Poppins', sans-serif; font-weight:600; -webkit-font-smoothing:antialiased; }
@@ -487,10 +577,24 @@ ol .nr { color:__AKZENT__; font-size:.62em; }
 """
 
 
-def zustaende(beats, geo, W, H):
-    """Fuer jeden Beat: Kamera-, Rahmen-, Hintergrundzustand."""
+def gesicht_im_beat(job, b, global_face):
+    """Gesicht DIESES Beats (Median der Boxen in seiner Zeit). Bei Material mit wechselnden
+    Einstellungen und Personen liegt der Median ueber das ganze Video oft daneben - die
+    Blase schnitt sonst an der Tafel ins Leere."""
+    import statistics
+    boxen = (json_lesen(job.p("analyse", "gesicht.json"), {}) or {}).get("boxen", [])
+    drin = [x for x in boxen if x.get("x") is not None and b["von"] <= x["t"] < b["bis"]]
+    if len(drin) < 2:
+        return global_face
+    return {k: statistics.median(x[k] for x in drin) for k in ("x", "y", "b", "h")}
+
+
+def zustaende(beats, geo, W, H, job=None, global_face=None):
+    """Fuer jeden Beat: Kamera-, Rahmen-, Hintergrundzustand (Ausschnitt je Beat am eigenen Gesicht)."""
     raus = []
     for b in beats:
+        if job is not None:
+            geo, _ = geometrie(job, gesicht_im_beat(job, b, global_face))
         m = b.get("modus", "vollbild")
         hg = b.get("hintergrund", "papier") if m in ("karte", "blase", "grafik") else "papier"
         raus.append({"cam": cam_zustand(geo[m], W, H), "rahmen": rahmen_zustand(geo[m], W, m),
@@ -514,7 +618,7 @@ def js_obj(d):
     return "{" + ", ".join(teile) + "}"
 
 
-def komposition(job, bm, worte, geo, face_px, stil, w0, w1, cid, skala):
+def komposition(job, bm, worte, geo, face_px, stil, w0, w1, cid, skala, globales_gesicht=None):
     # data-media-start = Abschnittsbeginn EXAKT aufs Raster + 1/4 Bild. HyperFrames zieht die
     # Bilder mit `-ss start ... fps=` heraus; das fps-Filter nimmt das naechstgelegene Bild
     # und kippt bei 1/2 Bild. Gemessen (30 und 29,97 fps): 0 bis 0,5 Bild Versatz -> richtig,
@@ -529,7 +633,7 @@ def komposition(job, bm, worte, geo, face_px, stil, w0, w1, cid, skala):
     W, H = job.masse
     beats = [b for b in bm["beats"] if b["von"] >= w0 - 1e-6 and b["bis"] <= w1 + 1e-6]
     alle = bm["beats"]
-    zust_alle = zustaende(alle, geo, W, H)
+    zust_alle = zustaende(alle, geo, W, H, job, globales_gesicht)
     idx0 = alle.index(beats[0])
     vorher = zust_alle[idx0 - 1] if idx0 > 0 else zust_alle[idx0]
     D = w1 - w0
@@ -543,7 +647,7 @@ def komposition(job, bm, worte, geo, face_px, stil, w0, w1, cid, skala):
               ("#grund-dunkel", f'{{opacity:{vorher["dunkel"]}}}'),
               ("#ring", f'{{opacity:{vorher["ring"]}}}'), ("#scrim", f'{{opacity:{vorher["scrim"]}}}')]
     vorab = [f'gsap.set("{sel}", {werte});' for sel, werte in anfang]
-    gr_markup, skripte = [], []
+    gr_markup, skripte, einspieler = [], [], []
     untertitel = bool(job.cfg.get("untertitel"))
     for b in beats:
         i = alle.index(b)
@@ -564,6 +668,7 @@ def komposition(job, bm, worte, geo, face_px, stil, w0, w1, cid, skala):
                 tw.append(f'tl.to("#rahmen", {{opacity:1, duration:0.3}}, {t0 + UEBERGANG * 0.6:.3f});')
             else:
                 tw.append(f'tl.to("#rahmen", {{opacity:0, duration:0.15}}, {t0:.3f});')
+                tw.append(f'tl.set("#rahmen", {{opacity:0}}, {t0 + 0.151:.3f});')   # harter Endpunkt
         for ebene, schluessel in (("#grund-akzent", "akzent"), ("#grund-dunkel", "dunkel"),
                                   ("#ring", "ring"), ("#scrim", "scrim")):
             if z[schluessel] != zv[schluessel]:
@@ -572,11 +677,18 @@ def komposition(job, bm, worte, geo, face_px, stil, w0, w1, cid, skala):
                     tw.append(f'tl.to("#ring", {{opacity:1, duration:0.2}}, {t0 + UEBERGANG - 0.05:.3f});')
                 elif ebene == "#ring":
                     tw.append(f'tl.to("#ring", {{opacity:0, duration:0.12}}, {t0:.3f});')
+                    tw.append(f'tl.set("#ring", {{opacity:0}}, {t0 + 0.121:.3f});')
                 else:
                     tw.append(f'tl.to("{ebene}", {{opacity:{z[schluessel]}, duration:0.4}}, {t0:.3f});')
+                    if not z[schluessel]:
+                        tw.append(f'tl.set("{ebene}", {{opacity:0}}, {t0 + 0.401:.3f});')
         if b.get("grafik"):
-            m, t = grafik_bauen(job, b, t0, t1, None, face_px, untertitel, worte, w0, skripte)
-            gr_markup.append(m)
+            _, face_px_b = geometrie(job, gesicht_im_beat(job, b, globales_gesicht))
+            m, t = grafik_bauen(job, b, t0, t1, None, face_px_b, untertitel, worte, w0, skripte)
+            if b["grafik"].get("art") == "einspieler" and "_einspieler" in b:
+                einspieler.append(b.pop("_einspieler"))
+            else:
+                gr_markup.append(m)
             tw += t
     ut_markup, ut_tw = ([], [])
     if untertitel:
@@ -597,7 +709,11 @@ def komposition(job, bm, worte, geo, face_px, stil, w0, w1, cid, skala):
     for k, v in ersatz.items():
         css = css.replace(k, str(v))
     stil_js = {k: v for k, v in stil.items()}
-    stil_js.update({"W": W, "H": H})
+    stil_js.update({"W": W, "H": H, "offset": round(w0, 4)})
+    # Woerter dieser Komposition mit GLOBALER Zeit: eigene Grafiken haengen sich per
+    # SM.zeit("Wort", ab) an Gesprochenes - lokal richtig im Gesamtvideo wie im Abschnitt.
+    worte_js = json.dumps([[x["w"], round(x["von"], 3)] for x in worte if w0 - 0.5 <= x["von"] < w1 + 0.5],
+                          ensure_ascii=False)
     doc = f"""<!doctype html>
 <html lang="{job.cfg.get('sprache', 'de')}">
 <head>
@@ -605,7 +721,11 @@ def komposition(job, bm, worte, geo, face_px, stil, w0, w1, cid, skala):
 <meta name="viewport" content="width={round(W * skala)}, height={round(H * skala)}">
 <script src="assets/gsap.min.js"></script>
 <style>{css}</style>
-<script>window.SM = {{ eigen: {{}}, stil: {js_obj(stil_js)} }};</script>
+<script>window.SM = {{ eigen: {{}}, stil: {js_obj(stil_js)}, worte: {worte_js},
+  norm: function (w) {{ return String(w).toLowerCase().replace(/[^a-z0-9äöüß']/g, ""); }},
+  zeit: function (wort, ab) {{ var z = SM.norm(wort); ab = ab || 0;
+    for (var i = 0; i < SM.worte.length; i++) {{ if (SM.worte[i][1] >= ab - 0.05 && SM.norm(SM.worte[i][0]) === z)
+      return SM.worte[i][1] - SM.stil.offset; }} return null; }} }};</script>
 </head>
 <body>
 <div id="root" data-composition-id="{cid}" data-start="0" data-duration="{D_wurzel:.6f}"
@@ -614,6 +734,7 @@ def komposition(job, bm, worte, geo, face_px, stil, w0, w1, cid, skala):
   <div class="ebene" id="grund-papier"></div>
   <div class="ebene" id="grund-akzent"></div>
   <div class="ebene" id="grund-dunkel"></div>
+  {chr(10).join(einspieler)}
   <div id="rahmen"></div>
   <div id="cam"><video id="kamera" src="assets/schnitt.mp4" muted playsinline
        data-start="0" data-duration="{D_wurzel:.6f}" data-media-start="{round(w0 * fps) / fps + 0.25 / fps:.6f}" data-track-index="0"></video></div>
@@ -679,8 +800,11 @@ def bauen(job, skala=0.5):
     geo, face_px = geometrie(job, face)
     assets_anlegen(job)
     hf = job.p("hf")
-    fehlend = [b["id"] for b in bm["beats"] if (b.get("grafik") or {}).get("art") == "eigen"
-               and not hf.joinpath((b["grafik"]).get("datei", f"grafiken/{b['id']}.html")).exists()]
+    def datei_von(b):
+        g = b["grafik"]
+        return g.get("datei", f"grafiken/{b['id']}.html" if g["art"] == "eigen" else f"assets/einspieler_{b['id']}.mp4")
+    fehlend = [b["id"] for b in bm["beats"] if (b.get("grafik") or {}).get("art") in ("eigen", "einspieler")
+               and not hf.joinpath(datei_von(b)).exists()]
     job.cfg.setdefault("stand", {})["eigen_fehlt"] = fehlend
     if fehlend:
         print(f"  ACHTUNG: eigene Grafiken fehlen noch ({', '.join(fehlend)}) - Platzhalter gesetzt, "
@@ -699,10 +823,10 @@ def bauen(job, skala=0.5):
         return False
 
     schreiben_wenn_neu(hf / "index.html", komposition(job, bm, worte, geo, face_px, stil, 0.0,
-                                                      bm["dauer"], "main", skala))
+                                                      bm["dauer"], "main", skala, face))
     geaendert = [a["id"] for a in bm["abschnitte"] if schreiben_wenn_neu(
         hf / "compositions" / f"{a['id']}.html",
-        komposition(job, bm, worte, geo, face_px, stil, a["von"], a["bis"], a["id"], skala))]
+        komposition(job, bm, worte, geo, face_px, stil, a["von"], a["bis"], a["id"], skala, face))]
     if geaendert:
         print(f"  geaendert: {', '.join(geaendert)}")
     job.cfg.setdefault("stand", {})["gebaut_skala"] = skala
